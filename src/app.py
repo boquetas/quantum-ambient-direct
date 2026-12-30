@@ -16,6 +16,7 @@ import win32gui as gui
 from pycaw.pycaw import AudioUtilities
 
 import device
+from mixer import MEDIA, ROOM, Mix, Playback
 
 TITLE = "Quantum Ambient Direct"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -24,7 +25,7 @@ UPDATE = wc.WM_APP + 2
 FROZEN = getattr(sys, "frozen", False)
 
 
-def quiet():
+def playback_outputs():
     outputs = [
         x
         for x in AudioUtilities.GetAllDevices()
@@ -32,14 +33,21 @@ def quiet():
         and x.id.startswith("{0.0.0.")
         and "quantum910 wireless" in str(x.FriendlyName).lower()
     ]
+    result = {}
     for label in ("game", "chat"):
         matches = [x for x in outputs if label in x.FriendlyName.lower()]
         if len(matches) != 1:
-            return False
-        volume = matches[0].EndpointVolume
-        if not volume.GetMute() and volume.GetMasterVolumeLevelScalar() > 0.2001:
-            return False
-    return True
+            return {}
+        result[label] = matches[0].EndpointVolume
+    return result
+
+
+def quiet():
+    outputs = playback_outputs()
+    return len(outputs) == 2 and all(
+        v.GetMute() or v.GetMasterVolumeLevelScalar() <= 0.2001
+        for v in outputs.values()
+    )
 
 
 def diagnose():
@@ -90,6 +98,8 @@ class Tray:
         self.stop = threading.Event()
         self.commands = Queue(maxsize=1)
         self.busy = False
+        self.mix = Mix.load()
+        self.playback = Playback()
         instance = api.GetModuleHandle(None)
         cls = gui.WNDCLASS()
         cls.hInstance = instance
@@ -149,6 +159,26 @@ class Tray:
             lock = wc.MF_GRAYED if self.busy or not self.commands.empty() else 0
             add(1, "Activate ambient", lock)
             add(2, "Turn off ambient", lock)
+            options = {}
+            for field, title, values in [
+                ("game", "Game audio", MEDIA),
+                ("chat", "Chat audio", MEDIA),
+                ("ambient", "Ambient gain", ROOM),
+            ]:
+                sub = gui.CreatePopupMenu()
+                value = getattr(self.mix, field)
+                for offset in values:
+                    action = 100 + len(options)
+                    options[action] = self.mix.updated(field, offset)
+                    flag = wc.MF_CHECKED if offset == value else 0
+                    label = f"{offset} dB"
+                    if offset == 0 and field != "ambient":
+                        label += " (no reduction)"
+                    if offset == -1 and field == "ambient":
+                        label += " (default)"
+                    gui.AppendMenu(sub, wc.MF_STRING | flag, action, label)
+                gui.AppendMenu(menu, wc.MF_POPUP | lock, sub, f"{title}    {value} dB")
+            add(8, "Reset mix to defaults", lock)
             add(3, "Watch TalkThru button", wc.MF_CHECKED if self.auto.is_set() else 0)
             if FROZEN:
                 add(
@@ -169,6 +199,13 @@ class Tray:
                 menu, wc.TPM_RETURNCMD | wc.TPM_RIGHTBUTTON, x, y, 0, hwnd, None
             )
             gui.PostMessage(hwnd, wc.WM_NULL, 0, 0)
+            if choice == 8 or choice in options:
+                mix = Mix() if choice == 8 else options[choice]
+                try:
+                    mix.save()
+                    self.commands.put_nowait(mix)
+                except OSError:
+                    message("Cannot save the mix for this Windows user.")
             if choice in (1, 2, 5):
                 self.commands.put_nowait(choice)
             if choice == 3:
@@ -193,10 +230,52 @@ class Tray:
         gui.PostQuitMessage(0)
         return 0
 
+    def select_mix(self, d, x, mix):
+        previous = self.mix
+        self.mix = mix
+        if not self.playback.levels:
+            self.report("Mix saved for next activation")
+            return
+        if device.read(d, 0x45)[1] != 2 or device.read(d, 0x68)[1] != 1:
+            self.playback.finish()
+            return
+        self.playback.update(mix)
+        if previous.ambient != mix.ambient:
+            device.activate(
+                d,
+                x,
+                2,
+                quiet,
+                lambda: not self.stop.is_set(),
+                self.report,
+                gain=mix.ambient,
+                retune=True,
+            )
+        elif any(not level.owned for level in self.playback.levels.values()):
+            self.report("Manual volume kept; mix saved")
+        else:
+            self.report("Active mix updated")
+
     def watch(self, d, x):
+        self.mix = Mix.load()
+        try:
+            self.listen(d, x)
+        finally:
+            self.playback.finish()
+
+    def listen(self, d, x):
         last = device.read(d, 0x45)[1]
         self.report("Connected")
+        next_poll = 0
         while not self.stop.is_set():
+            if self.playback.levels and time.monotonic() >= next_poll:
+                next_poll = time.monotonic() + 1
+                last_mode = device.read(d, 0x45)[1]
+                if last_mode != 2 or device.read(d, 0x68)[1] != 1:
+                    self.playback.finish()
+                    self.report("Ambient ended")
+                else:
+                    self.playback.update(self.mix)
             try:
                 command = self.commands.get_nowait()
             except Empty:
@@ -210,15 +289,19 @@ class Tray:
                 press = device.new_press(last, event, current)
                 last = current
                 if current in (0, 1):
+                    self.playback.finish()
                     self.report("ANC" if current else "Off")
                 if not press or not self.auto.is_set():
                     continue
             self.busy = True
             try:
-                if command == 5:
+                if isinstance(command, Mix):
+                    self.select_mix(d, x, command)
+                elif command == 5:
                     message(diagnose())
                 elif command == 2:
                     device.turn_off(d)
+                    self.playback.finish()
                     self.report("Off")
                 else:
 
@@ -228,13 +311,24 @@ class Tray:
                         )
 
                     device.activate(
-                        d, x, 0 if command == 1 else 2, quiet, enabled, self.report
+                        d,
+                        x,
+                        0 if command == 1 else 2,
+                        quiet,
+                        enabled,
+                        self.report,
+                        gain=self.mix.ambient,
+                        on_active=lambda: self.playback.start(
+                            playback_outputs(), self.mix
+                        ),
                     )
             except (RuntimeError, OSError) as exc:
                 self.report(str(exc))
             finally:
                 self.busy = False
                 last = device.read(d, 0x45)[1]
+                if last != 2:
+                    self.playback.finish()
 
     def worker(self):
         comtypes.CoInitialize()
@@ -276,7 +370,9 @@ Mute Game and Chat or lower both to 20% or less. Keep Bluetooth low.
 
 Click the headset icon in the notification area to activate ambient mode or enable button monitoring. The button can briefly lower and restore media. Never raise volume to compensate.
 
-Pause playback before turning ambient off. Exit leaves the current mode unchanged."""
+Game and Chat reduce Windows playback independently. Ambient gain changes room sound. Set 0 dB on Game or Chat to keep its original level. Phone playback is independent.
+
+Pause before switching off or exiting. Temporary Windows reductions are restored unless you changed the level yourself. Exit leaves the headset mode unchanged."""
 
 
 def main():

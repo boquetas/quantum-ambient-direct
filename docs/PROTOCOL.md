@@ -35,7 +35,7 @@ The app requires exactly one matching Windows HID collection. Windows exposed Ga
 | Feature 67 | Mic activity, required to be zero. A muted boom is not proof of its physical position. |
 | Feature 68 | Wireless link, required to be one |
 
-JBL displays each firmware triplet in reverse byte order. The application compares the original bytes. The SDK initialization structure is 56 bytes, the result callback structure is 1056 bytes and the settings structure is 24 bytes on the tested x64 ABI. Initialization targets the headset via the dongle. The public wrapper only uses initialization, a temporary mode request and handle closure. It discards the SDK log callback and never stores device paths or serial numbers.
+JBL displays each firmware triplet in reverse byte order. The application compares the original bytes. The SDK initialization structure is 56 bytes, the result callback structure is 1056 bytes and the settings structure is 24 bytes on the tested x64 ABI. Initialization targets the headset via the dongle. The public wrapper only uses initialization, a temporary mode request and handle closure. It checks the gain acknowledgment in the SDK log callback and discards the text. No device paths or serial numbers are stored.
 
 | Field observed during development | Off | Stock TalkThru |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ JBL displays each firmware triplet in reverse byte order. The application compar
 | Airoha 0901 module 0007 data | 9C FF | 9C FF |
 | Decoded SDK settings | 0, 0, 0.0, −1.0 | 4, 0, 0.0, −1.0 |
 
-The signed value −100 corresponds to −1.0 in the SDK. It did not vary with the media drop. The active SDK index 4 maps to filter 09. The application requests this exact tuple with the save flag cleared. It never writes arbitrary report numbers. No independent media attenuation control has been identified.
+The signed value −100 corresponds to −1.0 in the SDK. It did not vary with the media drop. The active SDK index 4 maps to filter 09. The application defaults to this tuple, with the save flag cleared. Users can change the last field within the tested list. It never writes arbitrary report numbers. No independent media attenuation control has been identified.
 
 ## Button handling
 
@@ -59,7 +59,7 @@ The development build was tested with one 2088 dongle and one headset. The relea
 * **Bluetooth** — the listener reported ambient sound without a noticeable level drop in two trials with the phone playing, the dongle connected and Windows outputs muted. One trial had an SDK timeout and one had an acknowledgment.
 * **Windows Game** — the listener heard a video at the same perceived volume with external sound active. The Windows Game and Chat sliders were at 15%. Game carried playback and Chat was silent.
 * **Button** — the development helper detected 02, transitioned through Off and received a successful SDK response. The listener confirmed ambient sound and normal media. ANC and Off were subsequently observed.
-* **Gain** — an experimental 0 dB request was read back successfully. The listener reported little difference. Restoring settings required another SDK connection during one trial. The public release keeps the original −1 dB setting.
+* **Gain** — an experimental 0 dB request was read back successfully. The listener reported little difference. Restoring settings required another SDK connection during one trial. The default remains −1 dB.
 * **Other modes** — the shared JBL enumeration includes Ambient Aware. Two tests of that selection on the 910 returned Off. It is not offered here.
 
 No calibrated acoustic measurement, long-term reliability study, simultaneous phone and Game listening test, Chat-only validation or cross-model validation has been completed. The stock and direct paths both report 02. The precise reason they can sound different is unresolved.
@@ -69,3 +69,12 @@ No calibrated acoustic measurement, long-term reliability study, simultaneous ph
 * [sidmax7/QuantumEngine, reference revision](https://github.com/sidmax7/QuantumEngine/tree/4a1009bb1da21cd0fbac9f0d9bc4b3daba4f39bf/quantum-linux/crates/jbl-quantum/src) — HID report names, readback conventions and model identifiers. See protocol.rs, probe.rs, hidraw.rs and lib.rs. Upstream offers MIT or Apache-2.0. This repository does not redistribute its source.
 * [JBL support for the Quantum 910 controls](https://support.jbl.com/howto/jbl-quantum-910-wireless-how-can-i-switch-between-active-noise-cancellation-smart-ambient-talkthru-and-ambient-aware-and-off-us/000036959.html) — physical noise control.
 * [PearPair notes on another Airoha implementation](https://github.com/mlaify/PearPair/blob/main/docs/fairbuds/PROTOCOL.md) — contextual comparison for module numbers and gain encoding. The 910 readings above came from the tested headset.
+
+
+## Independent mix controls in v0.2.0
+
+Ambient gain uses the existing filter 09 and the final double in the settings structure. The SDK acknowledged −12, −6, −3, −1 and 0 dB on the test device. One −6 dB acknowledgment arrived late. These are command observations, not measured acoustic levels. There is no positive gain or arbitrary command entry. The app checks for the requested signed little-endian value in the SDK reply before reporting the gain as confirmed.
+
+Game and Chat control the endpoint master levels through Windows Core Audio. On the test PC, with both endpoints temporarily muted for measurement, −6 / −3 dB moved Game from −24.0037 to −30.0037 dB and Chat from −28.1888 to −31.1888 dB. A change to −12 / −9 dB produced −36.0037 / −37.1888 dB. Both original slider positions (20% / 15%) were restored. The app itself never mutes playback. Volume limits and rounding depend on the driver.
+
+The worker compares actual endpoint readback to the last level it applied. An observed external change ends management for that endpoint until the session ends. This is a sampled check, not an atomic lock. The app makes no promises about simultaneous mixer writes. It does not restore stale saved volumes after a crash. Preferences contain only the desired offsets, never previous volume snapshots.

@@ -1,4 +1,4 @@
-"""Allowlisted readback and the single tested temporary ambient setting."""
+"""Allowlisted readback and the tested temporary ambient settings."""
 
 import ctypes as C
 import hashlib
@@ -10,9 +10,12 @@ from pathlib import Path
 
 import hid
 
+from mixer import ROOM
+
 READS = (0x68, 0x45, 0x5C, 0x62, 0x67, 0x49, 0x51)
 FIRMWARE = bytes.fromhex("51000303000003000602000303")
 ready = threading.Event()
+confirmed_gain = None
 
 
 @contextmanager
@@ -92,8 +95,17 @@ class Init(C.Structure):
 
 @Log
 def log(level, line, h):
-    # Never store SDK logs, device paths, serials or packet contents.
-    pass
+    # Keep only the acknowledged gain. Never store SDK logs or identifiers.
+    global confirmed_gain
+    if line and b"SetAncPassThruGainCmd" in line and b"respParser()" in line:
+        match = re.search(rb"packet: 0x80055B0800060E000F([a-f0-9]{4})0000", line, re.I)
+        if match:
+            confirmed_gain = (
+                int.from_bytes(
+                    bytes.fromhex(match[1].decode("ascii")), "little", signed=True
+                )
+                / 100
+            )
 
 
 @Callback
@@ -148,7 +160,12 @@ def eligible(d, mode, quiet):
     )
 
 
-def activate(d, x, expected, quiet, enabled, report):
+def activate(
+    d, x, expected, quiet, enabled, report, gain=-1, on_active=None, retune=False
+):
+    global confirmed_gain
+    if gain not in ROOM or (retune and expected != 2):
+        raise ValueError("Unsupported ambient setting")
     if expected not in (0, 2) or not enabled():
         return
     if not eligible(d, expected, quiet):
@@ -162,15 +179,16 @@ def activate(d, x, expected, quiet, enabled, report):
         fn = api.SetAncSettingsEx
         fn.argtypes = [S, Settings, C.c_ubyte]
         fn.restype = None
-        if expected == 2:
+        if expected == 2 and not retune:
             # The physical button already enabled stock TalkThru.
             turn_off(d)
             time.sleep(0.16)
-        if not enabled() or not eligible(d, 0, quiet):
+        if not enabled() or not eligible(d, 2 if retune else 0, quiet):
             report("Canceled: check mode and volume")
             return
         ready.clear()
-        fn(h, Settings(4, 0, 0, -1), 0)
+        confirmed_gain = None
+        fn(h, Settings(4, 0, 0, gain), 0)
         active = False
         for i in range(42):
             time.sleep(0.2)
@@ -178,16 +196,19 @@ def activate(d, x, expected, quiet, enabled, report):
             if mode == 2 and not active:
                 active = True
                 report("Ambient mode detected")
+                if on_active:
+                    on_active()
             if mode == 1 or (active and mode != 2):
                 break
             if active and ready.is_set() and i >= 3:
                 break
         if mode == 2:
             report(
-                "Ambient active"
-                if ready.is_set()
-                else "Mode 02 detected; SDK unconfirmed"
+                f"Ambient active at {gain} dB"
+                if ready.is_set() and confirmed_gain == gain
+                else "Mode 02 detected; gain unconfirmed"
             )
+            return True
         else:
             report("ANC" if mode == 1 else "Off")
 
