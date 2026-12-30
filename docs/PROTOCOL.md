@@ -54,7 +54,7 @@ The SDK occasionally times out even though HID returns 02. An SDK acknowledgment
 
 ## Validation and open questions
 
-The development build was tested with one 2088 dongle and one headset. The release is a smaller English implementation of that control path. Automated checks on simulated devices cover the command sequence, cancellations, wrong reports, unsafe levels and event echoes. The public executable was checked for tray startup and device identification. Listening results below refer to the development build.
+The development build was tested with one 2088 dongle and one headset. The release is a smaller English implementation of that control path. Automated checks on simulated devices cover the command sequence, cancellations, wrong reports, missing outputs and event echoes. The public executable was checked for tray startup and device identification. Listening results below refer to the development build.
 
 * **Bluetooth** — the listener reported ambient sound without a noticeable level drop in two trials with the phone playing, the dongle connected and Windows outputs muted. One trial had an SDK timeout and one had an acknowledgment.
 * **Windows Game** — the listener heard a video at the same perceived volume with external sound active. The Windows Game and Chat sliders were at 15%. Game carried playback and Chat was silent.
@@ -86,3 +86,9 @@ Earlier versions rejected feature 67 value 01 before applying direct ambient. A 
 During a 20-second test with the microphone active, mode 02 and the requested gain were confirmed. Feature 46 with payload 00 did not return this unit to Off. With an active microphone the app now uses the temporary SDK Off tuple (0, 0, 0, -1) with persistence disabled. It verifies mode 00 before proceeding, including when switching from stock TalkThru. The second test confirmed mode 02 and then mode 00 with the microphone still active, but lacked the gain acknowledgement. Mode readback alone cannot establish the audible mix or whether a remote caller hears the microphone.
 
 In a separate listening test with Game and Chat at 15%, the wearer reported hearing both the call and the room while the other person could hear the wearer. This observation covers one headset and call setup.
+
+## Playback volume in v0.3.2
+
+The previous 20% threshold was an application precaution. Activation now checks for both Windows outputs regardless of their slider positions. The mixer also applies profile offsets above the former threshold. Music and surroundings leaves both playback sliders unchanged. The headset can still briefly reduce playback when its physical button enters stock TalkThru.
+
+Automated tests simulate output levels including 56% and 100%. They cover activation eligibility, preservation of full volume with the default profile, profile attenuation, restoration and manual changes. These tests do not measure acoustic output.

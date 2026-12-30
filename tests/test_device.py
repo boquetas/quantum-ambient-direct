@@ -36,12 +36,14 @@ class DeviceTests(unittest.TestCase):
 
         self.api.SetAncSettingsEx.side_effect = apply
 
-    def activate(self, expected=2, quiet=lambda: True, enabled=lambda: True):
+    def activate(self, expected=2, outputs_ready=lambda: True, enabled=lambda: True):
         with (
             patch.object(dev, "connection", return_value=nullcontext((self.api, 1))),
             patch.object(dev.time, "sleep"),
         ):
-            dev.activate(self.d, self.x, expected, quiet, enabled, lambda msg: None)
+            dev.activate(
+                self.d, self.x, expected, outputs_ready, enabled, lambda msg: None
+            )
 
     def test_button(self):
         self.activate()
@@ -87,9 +89,9 @@ class DeviceTests(unittest.TestCase):
         self.d.send_feature_report.assert_not_called()
         self.api.SetAncSettingsEx.assert_called_once()
 
-    def test_live_microphone_still_requires_quiet_and_no_sidetone(self):
+    def test_live_microphone_still_requires_outputs_and_no_sidetone(self):
         self.values[0x67] = bytes([0x67, 1])
-        self.activate(quiet=lambda: False)
+        self.activate(outputs_ready=lambda: False)
         self.values[0x5C] = bytes([0x5C, 1])
         self.activate()
         self.d.send_feature_report.assert_not_called()
@@ -103,7 +105,7 @@ class DeviceTests(unittest.TestCase):
         self.assertFalse(dev.new_press(0, b"\x06\x02", 2))
 
     def test_reject(self):
-        self.activate(quiet=lambda: False)
+        self.activate(outputs_ready=lambda: False)
         self.activate(enabled=lambda: False)
         self.activate(expected=1)
         for key in self.values:
@@ -143,10 +145,11 @@ class DeviceTests(unittest.TestCase):
         with patch.object(
             app.AudioUtilities, "GetAllDevices", return_value=[game, chat]
         ):
-            self.assertTrue(app.quiet())
-            game.EndpointVolume.GetMasterVolumeLevelScalar.return_value = 0.25
-            self.assertFalse(app.quiet())
+            for level in (0.0, 0.20, 0.21, 0.56, 1.0):
+                game.EndpointVolume.GetMasterVolumeLevelScalar.return_value = level
+                chat.EndpointVolume.GetMasterVolumeLevelScalar.return_value = level
+                self.assertTrue(app.outputs_ready())
             game.EndpointVolume.GetMute.return_value = True
-            self.assertTrue(app.quiet())
+            self.assertTrue(app.outputs_ready())
             chat.state.value = 2
-            self.assertFalse(app.quiet())
+            self.assertFalse(app.outputs_ready())

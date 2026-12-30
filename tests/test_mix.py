@@ -18,7 +18,7 @@ class Endpoint:
         return self.db
 
     def GetMasterVolumeLevelScalar(self):
-        return (self.db + 74) / 300
+        return (self.db + 74) / 74
 
     def GetVolumeRange(self):
         return (-74, 0, 1)
@@ -28,7 +28,7 @@ class Endpoint:
         self.writes.append(db)
 
     def SetMasterVolumeLevelScalar(self, scalar, _):
-        self.SetMasterVolumeLevel(scalar * 300 - 74, None)
+        self.SetMasterVolumeLevel(scalar * 74 - 74, None)
 
 
 class TestMix(unittest.TestCase):
@@ -68,10 +68,17 @@ class TestMix(unittest.TestCase):
         self.game.db = -69
         self.chat.db = 0
         self.play.start(self.outputs, Mix(-18, -18))
+        self.assertEqual(self.chat.db, -18)
         self.assertEqual(self.game.db, -74)
         self.play.finish()
         self.assertEqual(self.game.db, -69)
-        self.assertFalse(self.chat.writes)
+        self.assertEqual(self.chat.db, 0)
+
+    def test_full_volume_default_never_writes(self):
+        self.game.db = self.chat.db = 0
+        self.play.start(self.outputs, Mix())
+        self.play.finish()
+        self.assertFalse(self.game.writes or self.chat.writes)
 
     def test_invalid(self):
         for args in [(1, 0, -1), (-19, 0, -1), (0, 0, 1), (0, 0, -4), (0, 2, 0)]:

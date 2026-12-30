@@ -149,7 +149,7 @@ def connection(x):
         api.CloseAirohaSDKByHandleEx(h)
 
 
-def eligible(d, mode, quiet, report):
+def eligible(d, mode, outputs_ready, report):
     if read(d, 0x68)[1] != 1 or read(d, 0x51) != FIRMWARE:
         report("Check connection and firmware")
     elif read(d, 0x45)[1] != mode:
@@ -158,29 +158,37 @@ def eligible(d, mode, quiet, report):
         report("Unknown microphone state")
     elif read(d, 0x5C)[1] != 0:
         report("Turn off sidetone")
-    elif not quiet():
-        report("Mute or lower Game and Chat to 20%")
+    elif not outputs_ready():
+        report("Check Game and Chat outputs")
     else:
         return True
     return False
 
 
 def activate(
-    d, x, expected, quiet, enabled, report, gain=-1, on_active=None, retune=False
+    d,
+    x,
+    expected,
+    outputs_ready,
+    enabled,
+    report,
+    gain=-1,
+    on_active=None,
+    retune=False,
 ):
     global confirmed_gain
     if gain not in ROOM or (retune and expected != 2):
         raise ValueError("Unsupported ambient setting")
     if expected not in (0, 2) or not enabled():
         return
-    if not eligible(d, expected, quiet, report):
+    if not eligible(d, expected, outputs_ready, report):
         return
     report("Preparing ambient mode")
     with connection(x) as (api, h):
         if not enabled():
             report("Activation canceled")
             return
-        if not eligible(d, expected, quiet, report):
+        if not eligible(d, expected, outputs_ready, report):
             return
         fn = api.SetAncSettingsEx
         fn.argtypes = [S, Settings, C.c_ubyte]
@@ -192,7 +200,7 @@ def activate(
         if not enabled():
             report("Activation canceled")
             return
-        if not eligible(d, 2 if retune else 0, quiet, report):
+        if not eligible(d, 2 if retune else 0, outputs_ready, report):
             return
         ready.clear()
         confirmed_gain = None

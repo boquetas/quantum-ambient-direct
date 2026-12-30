@@ -58,9 +58,7 @@ class Level:
         self.original = endpoint.GetMasterVolumeLevel()
         self.scalar = endpoint.GetMasterVolumeLevelScalar()
         self.applied = self.original
-        self.owned = (
-            self.scalar <= 0.2001
-        )  # Do not restore a high, initially muted output.
+        self.owned = True
         self.offset = 0
 
     def unchanged(self):

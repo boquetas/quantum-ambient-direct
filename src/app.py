@@ -42,12 +42,8 @@ def playback_outputs():
     return result
 
 
-def quiet():
-    outputs = playback_outputs()
-    return len(outputs) == 2 and all(
-        v.GetMute() or v.GetMasterVolumeLevelScalar() <= 0.2001
-        for v in outputs.values()
-    )
+def outputs_ready():
+    return set(playback_outputs()) == {"game", "chat"}
 
 
 def diagnose():
@@ -58,9 +54,9 @@ def diagnose():
         if device.read(d, 0x51) != device.FIRMWARE:
             raise RuntimeError("Unverified firmware")
         return "Dongle, firmware and SDK match. " + (
-            "Volume check passed."
-            if quiet()
-            else "Mute or lower Game and Chat to 20%. Check endpoint names if both are already low."
+            "Game and Chat detected."
+            if outputs_ready()
+            else "Check Game and Chat endpoint names."
         )
 
 
@@ -266,7 +262,7 @@ class Tray:
                 d,
                 x,
                 2,
-                quiet,
+                outputs_ready,
                 lambda: not self.stop.is_set(),
                 self.report,
                 gain=mix.ambient,
@@ -335,7 +331,7 @@ class Tray:
                         d,
                         x,
                         0 if command == 1 else 2,
-                        quiet,
+                        outputs_ready,
                         enabled,
                         self.report,
                         gain=self.mix.ambient,
@@ -389,7 +385,7 @@ class Tray:
 
 
 HELP = """Disable sidetone and start with ANC and TalkThru off. The boom may stay down for calls.
-Mute Game and Chat or lower both to 20% or less. Keep Bluetooth low.
+Start with low playback levels. Activation works at any volume.
 
 Click the headset icon in the notification area to activate ambient mode or enable button monitoring. If activation is blocked, the physical button can leave stock TalkThru on. Never raise volume to compensate.
 

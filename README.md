@@ -8,7 +8,7 @@
 
 ## Before you download
 
-| Component | Supported configuration for v0.3.1 |
+| Component | Supported configuration for v0.3.2 |
 | --- | --- |
 | PC | Windows 11 x64. Keep the PC awake and signed in. |
 | Headset | JBL Quantum 910 Wireless, powered on and linked to its original 2.4 GHz USB dongle |
@@ -22,12 +22,12 @@ The executable includes Python. It does **not** include JBL software. The main Q
 ## First use
 
 1. Download **QuantumAmbientDirect.exe** from Releases and put it somewhere permanent. The build is unsigned. [Verify the checksum](docs/BUILD.md#verify-a-download) before running it. If your system blocks it, review the source or build locally.
-2. Pause playback. Disable sidetone and start with ANC and TalkThru off. In the Windows volume mixer, mute or lower **both JBL Game and JBL Chat** to 20% or less. Start at 15%. Keep phone volume low too.
+2. Pause playback. Disable sidetone and start with ANC and TalkThru off. Start with **JBL Game and JBL Chat** at a comfortable low volume. Activation works at any slider position. Keep phone volume low too.
 3. Launch the executable. Dismiss the tips, then look for the headphone icon near the clock, including inside the hidden icons menu. Click it and select **Read-only check**.
 4. Choose a listening profile, then select **Activate ambient**. Wait for the status at the top of the menu. Start quiet playback. Listen to someone speaking at a normal distance.
 5. Pause playback before selecting **Turn off ambient**. If the device stops responding, use its physical controls and verify the mode before resuming.
 
-**Do not turn up the volume to compensate for a temporary dip.** Leaving stock TalkThru can restore the full media level suddenly. This app checks Windows levels at activation only. It cannot check phone volume or predict sound pressure at your ears. No limiter is disabled. Optional playback reductions temporarily change the Windows volume of each selected JBL output.
+**Do not turn up the volume to compensate for a temporary dip.** Leaving stock TalkThru can restore the full media level suddenly. The app cannot check phone volume or predict sound pressure at your ears. No limiter is disabled. Optional playback reductions temporarily change the Windows volume of each selected JBL output.
 
 ## Choose a listening profile
 
@@ -57,7 +57,7 @@ For example, try Game at −6 dB, Chat at 0 dB and ambient at −1 dB to make ro
 
 **Advanced mix → Reset mix to defaults** restores 0 / 0 / −1. Allow a few seconds for the headset to confirm an ambient change. If a gain remains unconfirmed, pause media, return to Off and activate again.
 
-The app measures each Windows output level when ambient starts. Switching from −6 to −9 dB takes another 3 dB off that output. It does not stack a second 9 dB reduction. Pause before leaving ambient or quitting. On normal exit, Off or ANC, the app ramps managed levels back to their starting values. A manual volume change detected during use releases that output until the next session. Muted outputs above the starting limit are skipped. The mute switches are never changed.
+The app measures each Windows output level when ambient starts. Switching from −6 to −9 dB takes another 3 dB off that output. It does not stack a second 9 dB reduction. Pause before leaving ambient or quitting. On normal exit, Off or ANC, the app ramps managed levels back to their starting values. A manual volume change detected during use releases that output until the next session. The mute switches are never changed.
 
 If the process crashes, Windows shuts down or the dongle is unplugged, automatic restoration may fail. Check the Windows mixer before resuming playback. The last temporary ambient value may remain on the device until the next activation. To reapply the original gain, choose −1 dB and activate with playback paused.
 
@@ -76,7 +76,7 @@ flowchart TD
     A[Physical TalkThru button] --> B[Native TalkThru event]
     B --> C{Monitoring enabled and new transition?}
     C -->|No| D[Leave current mode alone]
-    C -->|Yes| E[Check device, firmware, SDK, mic state, sidetone and levels]
+    C -->|Yes| E[Check device, firmware, SDK, mic state, sidetone and outputs]
     M[Manual activation from Off] --> E
     E -->|Check failed| D
     E -->|Button path| F[Return to Off and confirm]
@@ -97,8 +97,8 @@ The app uses headset control requests and Windows Core Audio volume controls. Mu
 | --- | --- |
 | No icon | Expand hidden icons. A second instance will not run. |
 | Button does nothing | Enable monitoring, leave TalkThru and enter it again. Starting the app in TalkThru deliberately does nothing. |
-| Voices fade after pressing TalkThru | If a check fails, the headset can stay in stock TalkThru. Pause audio, return to Off, disable sidetone and check **both** outputs before retrying. Do not turn up the call. |
-| Mute or lower Game and Chat to 20% | Check both output sliders even if only one is playing. Both Windows playback devices must be present. Renamed or localized endpoints may not match. |
+| Voices fade after pressing TalkThru | If a check fails, the headset can stay in stock TalkThru. Pause audio, return to Off, disable sidetone and check **both** output devices before retrying. Do not turn up the call. |
+| Check Game and Chat outputs | Check that both outputs are enabled. Both Windows playback devices must be present. Renamed or localized endpoints may not match. |
 | Using the boom during a call | The app accepts an active boom without changing its mute state. Start with **Music and surroundings** to preserve both PC outputs. **Voice chat** assumes calls use JBL Chat. Verify two-way audio before relying on it. |
 | Unverified library or firmware | Leave the guard in place. Report the versions in a compatibility issue. Do not download replacement DLLs from third parties. |
 | Mode 02 detected; gain unconfirmed | The mode changed but the SDK did not confirm the entire operation. Pause media, return to Off and retry. Never compensate with a volume boost. |

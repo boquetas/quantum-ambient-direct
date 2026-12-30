@@ -19,7 +19,7 @@ Use a native Windows 11 x64 desktop with Git and 64-bit CPython 3.14. The first 
 ~~~powershell
 git clone https://github.com/boquetas/quantum-ambient-direct.git
 Set-Location quantum-ambient-direct
-git checkout v0.3.1
+git checkout v0.3.2
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
 .\build.ps1
@@ -49,7 +49,7 @@ The tests use simulated devices. The smoke test creates and closes the tray icon
 | Flag | Behavior |
 | --- | --- |
 | --check | Display diagnostics and exit |
-| --check --silent | Exit 0 for matching hardware, firmware and DLL, or 2 for an error. Volume warnings are advisory here. Activation always checks the levels again. |
+| --check --silent | Exit 0 for matching hardware, firmware and DLL, or 2 for an error. Activation checks for Game and Chat regardless of their volume settings. |
 | --watch | Start immediately with button monitoring enabled |
 | --smoke | Test tray initialization and exit without device access |
 
