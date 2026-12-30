@@ -160,10 +160,15 @@ class Tray:
             add(6, "How to use")
             add(7, "Exit", lock)
             x, y = gui.GetCursorPos()
-            gui.SetForegroundWindow(hwnd)
+            try:
+                gui.SetForegroundWindow(hwnd)
+            except gui.error:
+                # Windows can refuse focus when another window is foreground.
+                pass
             choice = gui.TrackPopupMenu(
                 menu, wc.TPM_RETURNCMD | wc.TPM_RIGHTBUTTON, x, y, 0, hwnd, None
             )
+            gui.PostMessage(hwnd, wc.WM_NULL, 0, 0)
             if choice in (1, 2, 5):
                 self.commands.put_nowait(choice)
             if choice == 3:
