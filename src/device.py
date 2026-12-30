@@ -5,7 +5,7 @@ import hashlib
 import re
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import hid
@@ -149,15 +149,20 @@ def connection(x):
         api.CloseAirohaSDKByHandleEx(h)
 
 
-def eligible(d, mode, quiet):
-    return (
-        read(d, 0x68)[1] == 1
-        and read(d, 0x51) == FIRMWARE
-        and read(d, 0x45)[1] == mode
-        and read(d, 0x67)[1] == 0
-        and read(d, 0x5C)[1] == 0
-        and quiet()
-    )
+def eligible(d, mode, quiet, report):
+    if read(d, 0x68)[1] != 1 or read(d, 0x51) != FIRMWARE:
+        report("Check connection and firmware")
+    elif read(d, 0x45)[1] != mode:
+        report("Check headset mode")
+    elif read(d, 0x67)[1] not in (0, 1):
+        report("Unknown microphone state")
+    elif read(d, 0x5C)[1] != 0:
+        report("Turn off sidetone")
+    elif not quiet():
+        report("Mute or lower Game and Chat to 20%")
+    else:
+        return True
+    return False
 
 
 def activate(
@@ -168,23 +173,26 @@ def activate(
         raise ValueError("Unsupported ambient setting")
     if expected not in (0, 2) or not enabled():
         return
-    if not eligible(d, expected, quiet):
-        report("Check firmware, boom, sidetone and volume")
+    if not eligible(d, expected, quiet, report):
         return
     report("Preparing ambient mode")
     with connection(x) as (api, h):
-        if not enabled() or not eligible(d, expected, quiet):
-            report("Canceled: headset state changed")
+        if not enabled():
+            report("Activation canceled")
+            return
+        if not eligible(d, expected, quiet, report):
             return
         fn = api.SetAncSettingsEx
         fn.argtypes = [S, Settings, C.c_ubyte]
         fn.restype = None
         if expected == 2 and not retune:
             # The physical button already enabled stock TalkThru.
-            turn_off(d)
+            turn_off(d, x, (api, h))
             time.sleep(0.16)
-        if not enabled() or not eligible(d, 2 if retune else 0, quiet):
-            report("Canceled: check mode and volume")
+        if not enabled():
+            report("Activation canceled")
+            return
+        if not eligible(d, 2 if retune else 0, quiet, report):
             return
         ready.clear()
         confirmed_gain = None
@@ -213,10 +221,25 @@ def activate(
             report("ANC" if mode == 1 else "Off")
 
 
-def turn_off(d):
+def turn_off(d, x, session=None):
     if read(d, 0x68)[1] != 1 or read(d, 0x51) != FIRMWARE or read(d, 0x45)[1] != 2:
         raise RuntimeError("No matching active TalkThru mode")
-    if d.send_feature_report(bytes([0x46, 0])) < 2:
+    if read(d, 0x67)[1] == 1:
+        # The HID Off request can leave mode 02 active during microphone use.
+        with nullcontext(session) if session else connection(x) as (api, h):
+            if (
+                read(d, 0x68)[1] != 1
+                or read(d, 0x51) != FIRMWARE
+                or read(d, 0x45)[1] != 2
+            ):
+                raise RuntimeError("Headset state changed")
+            fn = api.SetAncSettingsEx
+            fn.argtypes = [S, Settings, C.c_ubyte]
+            fn.restype = None
+            ready.clear()
+            fn(h, Settings(0, 0, 0, -1), 0)
+            ready.wait(8)
+    elif d.send_feature_report(bytes([0x46, 0])) < 2:
         raise IOError("Incomplete transfer")
     for _ in range(15):
         time.sleep(0.08)

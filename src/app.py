@@ -60,7 +60,7 @@ def diagnose():
         return "Dongle, firmware and SDK match. " + (
             "Volume check passed."
             if quiet()
-            else "Check Game and Chat levels or endpoint names."
+            else "Mute or lower Game and Chat to 20%. Check endpoint names if both are already low."
         )
 
 
@@ -321,7 +321,7 @@ class Tray:
                 elif command == 5:
                     message(diagnose())
                 elif command == 2:
-                    device.turn_off(d)
+                    device.turn_off(d, x)
                     self.playback.finish()
                     self.report("Off")
                 else:
@@ -388,10 +388,10 @@ class Tray:
             thread.join()
 
 
-HELP = """Raise the boom, disable sidetone and start with ANC and TalkThru off.
+HELP = """Disable sidetone and start with ANC and TalkThru off. The boom may stay down for calls.
 Mute Game and Chat or lower both to 20% or less. Keep Bluetooth low.
 
-Click the headset icon in the notification area to activate ambient mode or enable button monitoring. The button can briefly lower and restore media. Never raise volume to compensate.
+Click the headset icon in the notification area to activate ambient mode or enable button monitoring. If activation is blocked, the physical button can leave stock TalkThru on. Never raise volume to compensate.
 
 Choose a listening profile before activating or while listening. Pause media before switching profiles.
 Music and surroundings keeps PC volume unchanged.

@@ -1,6 +1,6 @@
 # Quantum Ambient Direct
 
-**Hear the room while music keeps playing on a JBL Quantum 910 Wireless.** This unofficial Windows tray app uses the headset’s external microphones with the boom raised. It can also listen for the physical TalkThru button. No console, audio loopback, microphone recording or firmware patch is needed.
+**Hear the room while music keeps playing on a JBL Quantum 910 Wireless.** This unofficial Windows tray app uses the headset’s external microphones independently of the boom position. It can also listen for the physical TalkThru button. No console, audio loopback, microphone recording or firmware patch is needed.
 
 [Download the Windows x64 executable](https://github.com/boquetas/quantum-ambient-direct/releases/latest/download/QuantumAmbientDirect.exe) · [Release notes and checksum](https://github.com/boquetas/quantum-ambient-direct/releases/latest) · [Protocol and evidence](docs/PROTOCOL.md) · [Build guide](docs/BUILD.md)
 
@@ -8,7 +8,7 @@
 
 ## Before you download
 
-| Component | Supported configuration for v0.3.0 |
+| Component | Supported configuration for v0.3.1 |
 | --- | --- |
 | PC | Windows 11 x64. Keep the PC awake and signed in. |
 | Headset | JBL Quantum 910 Wireless, powered on and linked to its original 2.4 GHz USB dongle |
@@ -22,7 +22,7 @@ The executable includes Python. It does **not** include JBL software. The main Q
 ## First use
 
 1. Download **QuantumAmbientDirect.exe** from Releases and put it somewhere permanent. The build is unsigned. [Verify the checksum](docs/BUILD.md#verify-a-download) before running it. If your system blocks it, review the source or build locally.
-2. Pause playback. Raise the microphone boom, disable sidetone and start with ANC and TalkThru off. In the Windows volume mixer, mute or lower **both JBL Game and JBL Chat** to 20% or less. Start at 15%. Keep phone volume low too.
+2. Pause playback. Disable sidetone and start with ANC and TalkThru off. In the Windows volume mixer, mute or lower **both JBL Game and JBL Chat** to 20% or less. Start at 15%. Keep phone volume low too.
 3. Launch the executable. Dismiss the tips, then look for the headphone icon near the clock, including inside the hidden icons menu. Click it and select **Read-only check**.
 4. Choose a listening profile, then select **Activate ambient**. Wait for the status at the top of the menu. Start quiet playback. Listen to someone speaking at a normal distance.
 5. Pause playback before selecting **Turn off ambient**. If the device stops responding, use its physical controls and verify the mode before resuming.
@@ -76,7 +76,7 @@ flowchart TD
     A[Physical TalkThru button] --> B[Native TalkThru event]
     B --> C{Monitoring enabled and new transition?}
     C -->|No| D[Leave current mode alone]
-    C -->|Yes| E[Check device, firmware, SDK, boom and levels]
+    C -->|Yes| E[Check device, firmware, SDK, mic state, sidetone and levels]
     M[Manual activation from Off] --> E
     E -->|Check failed| D
     E -->|Button path| F[Return to Off and confirm]
@@ -97,7 +97,9 @@ The app uses headset control requests and Windows Core Audio volume controls. Mu
 | --- | --- |
 | No icon | Expand hidden icons. A second instance will not run. |
 | Button does nothing | Enable monitoring, leave TalkThru and enter it again. Starting the app in TalkThru deliberately does nothing. |
-| Check firmware, boom, sidetone and volume | Run the read-only check, raise the boom and turn off sidetone. Both Windows playback devices must be present. Renamed or localized endpoints may not match. |
+| Voices fade after pressing TalkThru | If a check fails, the headset can stay in stock TalkThru. Pause audio, return to Off, disable sidetone and check **both** outputs before retrying. Do not turn up the call. |
+| Mute or lower Game and Chat to 20% | Check both output sliders even if only one is playing. Both Windows playback devices must be present. Renamed or localized endpoints may not match. |
+| Using the boom during a call | The app accepts an active boom without changing its mute state. Start with **Music and surroundings** to preserve both PC outputs. **Voice chat** assumes calls use JBL Chat. Verify two-way audio before relying on it. |
 | Unverified library or firmware | Leave the guard in place. Report the versions in a compatibility issue. Do not download replacement DLLs from third parties. |
 | Mode 02 detected; gain unconfirmed | The mode changed but the SDK did not confirm the entire operation. Pause media, return to Off and retry. Never compensate with a volume boost. |
 | Ambient sound is weak | Choose 0 dB for the strongest available setting. It does not isolate voices from other room noise. |

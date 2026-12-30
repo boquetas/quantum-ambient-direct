@@ -29,10 +29,10 @@ The app requires exactly one matching Windows HID collection. Windows exposed Ga
 | --- | --- |
 | Interrupt 02 | New noise-control state, also emitted after software changes |
 | Feature 45 | 00 Off, 01 ANC, 02 TalkThru |
-| Feature 46 | App sends only 00 to return to Off |
+| Feature 46 | App sends only 00 to return to Off when the microphone is inactive |
 | Feature 51 | Four firmware triplets, raw payload 00 03 03 / 00 00 03 / 00 06 02 / 00 03 03 |
 | Feature 5C | Boom sidetone, required to be zero |
-| Feature 67 | Mic activity, required to be zero. A muted boom is not proof of its physical position. |
+| Feature 67 | Mic activity. Accept 0 and 1, reject unknown values. The previous zero-only check blocked direct activation during calls and left the physical button in stock TalkThru. A muted boom is not proof of its physical position. |
 | Feature 68 | Wireless link, required to be one |
 
 JBL displays each firmware triplet in reverse byte order. The application compares the original bytes. The SDK initialization structure is 56 bytes, the result callback structure is 1056 bytes and the settings structure is 24 bytes on the tested x64 ABI. Initialization targets the headset via the dongle. The public wrapper only uses initialization, a temporary mode request and handle closure. It checks the gain acknowledgment in the SDK log callback and discards the text. No device paths or serial numbers are stored.
@@ -78,3 +78,11 @@ Ambient gain uses the existing filter 09 and the final double in the settings st
 Game and Chat control the endpoint master levels through Windows Core Audio. On the test PC, with both endpoints temporarily muted for measurement, −6 / −3 dB moved Game from −24.0037 to −30.0037 dB and Chat from −28.1888 to −31.1888 dB. A change to −12 / −9 dB produced −36.0037 / −37.1888 dB. Both original slider positions (20% / 15%) were restored. The app itself never mutes playback. Volume limits and rounding depend on the driver.
 
 The worker compares actual endpoint readback to the last level it applied. An observed external change ends management for that endpoint until the session ends. This is a sampled check, not an atomic lock. The app makes no promises about simultaneous mixer writes. It does not restore stale saved volumes after a crash. Preferences contain only the desired offsets, never previous volume snapshots.
+
+## Active boom microphone in v0.3.1
+
+Earlier versions rejected feature 67 value 01 before applying direct ambient. A physical button press could therefore leave stock TalkThru running even with both Windows endpoints at low levels.
+
+During a 20-second test with the microphone active, mode 02 and the requested gain were confirmed. Feature 46 with payload 00 did not return this unit to Off. With an active microphone the app now uses the temporary SDK Off tuple (0, 0, 0, -1) with persistence disabled. It verifies mode 00 before proceeding, including when switching from stock TalkThru. The second test confirmed mode 02 and then mode 00 with the microphone still active, but lacked the gain acknowledgement. Mode readback alone cannot establish the audible mix or whether a remote caller hears the microphone.
+
+In a separate listening test with Game and Chat at 15%, the wearer reported hearing both the call and the room while the other person could hear the wearer. This observation covers one headset and call setup.

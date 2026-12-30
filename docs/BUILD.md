@@ -19,7 +19,7 @@ Use a native Windows 11 x64 desktop with Git and 64-bit CPython 3.14. The first 
 ~~~powershell
 git clone https://github.com/boquetas/quantum-ambient-direct.git
 Set-Location quantum-ambient-direct
-git checkout v0.3.0
+git checkout v0.3.1
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
 .\build.ps1

@@ -54,6 +54,47 @@ class DeviceTests(unittest.TestCase):
         self.d.send_feature_report.assert_not_called()
         self.api.SetAncSettingsEx.assert_called_once()
 
+    def test_live_microphone_button(self):
+        self.values[0x67] = bytes([0x67, 1])
+
+        def apply(h, settings, save):
+            self.assertEqual((h, save), (1, 0))
+            self.mode = 2 if settings.mode == 4 else 0
+            dev.ready.set()
+
+        self.api.SetAncSettingsEx.side_effect = apply
+        self.activate()
+        self.d.send_feature_report.assert_not_called()
+        calls = self.api.SetAncSettingsEx.call_args_list
+        self.assertEqual([c.args[1].mode for c in calls], [0, 4])
+
+    def test_live_microphone_off_requires_readback(self):
+        self.values[0x67] = bytes([0x67, 1])
+        self.api.SetAncSettingsEx.side_effect = lambda *args: dev.ready.set()
+        with (
+            patch.object(dev, "connection", return_value=nullcontext((self.api, 1))),
+            patch.object(dev.time, "sleep"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Off not confirmed"):
+                dev.turn_off(self.d, self.x)
+        self.d.send_feature_report.assert_not_called()
+        self.assertEqual(self.api.SetAncSettingsEx.call_args.args[1].mode, 0)
+
+    def test_live_microphone_manual(self):
+        self.values[0x67] = bytes([0x67, 1])
+        self.mode = 0
+        self.activate(0)
+        self.d.send_feature_report.assert_not_called()
+        self.api.SetAncSettingsEx.assert_called_once()
+
+    def test_live_microphone_still_requires_quiet_and_no_sidetone(self):
+        self.values[0x67] = bytes([0x67, 1])
+        self.activate(quiet=lambda: False)
+        self.values[0x5C] = bytes([0x5C, 1])
+        self.activate()
+        self.d.send_feature_report.assert_not_called()
+        self.api.SetAncSettingsEx.assert_not_called()
+
     def test_echo(self):
         self.assertTrue(dev.new_press(0, b"\x02\x02", 2))
         self.assertTrue(dev.new_press(1, b"\x02\x02", 2))
