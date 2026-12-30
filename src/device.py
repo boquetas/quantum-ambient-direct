@@ -1,0 +1,211 @@
+"""Allowlisted readback and the single tested temporary ambient setting."""
+
+import ctypes as C
+import hashlib
+import re
+import threading
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+import hid
+
+READS = (0x68, 0x45, 0x5C, 0x62, 0x67, 0x49, 0x51)
+FIRMWARE = bytes.fromhex("51000303000003000602000303")
+ready = threading.Event()
+
+
+@contextmanager
+def control():
+    devices = [
+        x
+        for x in hid.enumerate(0xECB, 0x2088)
+        if (x["interface_number"], x["usage_page"], x["usage"]) == (5, 0xFF13, 1)
+    ]
+    if len(devices) != 1:
+        raise RuntimeError("Need one 2088 dongle with MI_05 FF13")
+    d = hid.device()
+    d.open_path(devices[0]["path"])
+    try:
+        # Match the exact single-field byte reports in this Windows descriptor.
+        desc = bytes(d.get_report_descriptor())
+        sizes = {
+            r[0]: n[0]
+            for r, n in re.findall(
+                rb"\x85(.)\x09\x00\x15\x00\x26\xff\x00\x75\x08\x95(.)\xb1\x02",
+                desc,
+                re.S,
+            )
+        }
+        if any(sizes.get(r) != (12 if r == 0x51 else 1) for r in READS):
+            raise RuntimeError("Unexpected report layout")
+        if sizes.get(0x46) != 1 or sizes.get(0x5D) != 1:
+            raise RuntimeError("Unexpected setter layout")
+        yield d, devices[0]
+    finally:
+        d.close()
+
+
+def read(d, r):
+    if r not in READS:
+        raise ValueError(r)
+    n = 13 if r == 0x51 else 2
+    raw = bytes(d.get_feature_report(r, 64))
+    if len(raw) < n or raw[0] != r:
+        raise IOError(f"Invalid {r:02x} reply {raw.hex()}")
+    return raw[:n]
+
+
+DLL = Path("C:/Program Files/JBL/QuantumENGINE/AirohaHidCoreLib.dll")
+HASH = "58f932148d1c2e50ae4140bc404132425e8f8df5d44967324fd0e63b8f2008f4"
+I, S, P = C.c_int, C.c_short, C.c_char_p
+
+
+class Result(C.Structure):
+    _fields_ = [
+        ("msg", I),
+        ("status", I),
+        ("a", C.c_double),
+        ("b", C.c_double),
+        ("data", C.c_ubyte * 1024),
+        ("handle", I),
+    ]
+
+
+Log = C.WINFUNCTYPE(None, I, P, I)
+Callback = C.WINFUNCTYPE(None, Result)
+
+
+class Init(C.Structure):
+    _fields_ = [
+        ("vid", S),
+        ("pid", S),
+        ("connected", I),
+        ("target", I),
+        ("log", Log),
+        ("result", Callback),
+        ("serial", P),
+        ("path", P),
+        ("reconnect", I),
+    ]
+
+
+@Log
+def log(level, line, h):
+    # Never store SDK logs, device paths, serials or packet contents.
+    pass
+
+
+@Callback
+def result(r):
+    if r.msg == 1003 and r.status == 0:
+        ready.set()
+
+
+class Settings(C.Structure):
+    _fields_ = [("mode", I), ("option", I), ("anc", C.c_double), ("room", C.c_double)]
+
+
+def check_sdk():
+    if not DLL.is_file():
+        raise RuntimeError("QuantumENGINE library missing")
+    if hashlib.sha256(DLL.read_bytes()).hexdigest() != HASH:
+        raise RuntimeError("Unverified QuantumENGINE library")
+    if (C.sizeof(Init), C.sizeof(Result), C.sizeof(Settings)) != (56, 1056, 24):
+        raise RuntimeError("Unsupported Windows ABI")
+
+
+@contextmanager
+def connection(x):
+    check_sdk()
+    api = C.WinDLL(str(DLL))
+    api.InitializeAirohaSDKEx.argtypes = [Init]
+    api.InitializeAirohaSDKEx.restype = I
+    p = Init(
+        0xECB, 0x2088, 2, 0, log, result, x["serial_number"].encode(), x["path"], 0
+    )
+    h = api.InitializeAirohaSDKEx(p)
+
+    if not 0 <= h < 32768:
+        raise RuntimeError("JBL SDK initialization failed")
+    try:
+        time.sleep(1)
+        yield api, h
+    finally:
+        api.CloseAirohaSDKByHandleEx.argtypes = [S]
+        api.CloseAirohaSDKByHandleEx.restype = None
+        api.CloseAirohaSDKByHandleEx(h)
+
+
+def eligible(d, mode, quiet):
+    return (
+        read(d, 0x68)[1] == 1
+        and read(d, 0x51) == FIRMWARE
+        and read(d, 0x45)[1] == mode
+        and read(d, 0x67)[1] == 0
+        and read(d, 0x5C)[1] == 0
+        and quiet()
+    )
+
+
+def activate(d, x, expected, quiet, enabled, report):
+    if expected not in (0, 2) or not enabled():
+        return
+    if not eligible(d, expected, quiet):
+        report("Check firmware, boom, sidetone and volume")
+        return
+    report("Preparing ambient mode")
+    with connection(x) as (api, h):
+        if not enabled() or not eligible(d, expected, quiet):
+            report("Canceled: headset state changed")
+            return
+        fn = api.SetAncSettingsEx
+        fn.argtypes = [S, Settings, C.c_ubyte]
+        fn.restype = None
+        if expected == 2:
+            # The physical button already enabled stock TalkThru.
+            turn_off(d)
+            time.sleep(0.16)
+        if not enabled() or not eligible(d, 0, quiet):
+            report("Canceled: check mode and volume")
+            return
+        ready.clear()
+        fn(h, Settings(4, 0, 0, -1), 0)
+        active = False
+        for i in range(42):
+            time.sleep(0.2)
+            mode = read(d, 0x45)[1]
+            if mode == 2 and not active:
+                active = True
+                report("Ambient mode detected")
+            if mode == 1 or (active and mode != 2):
+                break
+            if active and ready.is_set() and i >= 3:
+                break
+        if mode == 2:
+            report(
+                "Ambient active"
+                if ready.is_set()
+                else "Mode 02 detected; SDK unconfirmed"
+            )
+        else:
+            report("ANC" if mode == 1 else "Off")
+
+
+def turn_off(d):
+    if read(d, 0x68)[1] != 1 or read(d, 0x51) != FIRMWARE or read(d, 0x45)[1] != 2:
+        raise RuntimeError("No matching active TalkThru mode")
+    if d.send_feature_report(bytes([0x46, 0])) < 2:
+        raise IOError("Incomplete transfer")
+    for _ in range(15):
+        time.sleep(0.08)
+        mode = read(d, 0x45)[1]
+        if mode == 0:
+            return
+        if mode == 1:
+            break
+    raise RuntimeError("Off not confirmed; check headset")
+
+
+def new_press(previous, event, current):
+    return previous in (0, 1) and event[:2] == bytes((2, 2)) and current == 2
