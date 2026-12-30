@@ -20,10 +20,10 @@ class Mix:
             raise ValueError("Invalid mix")
 
     @classmethod
-    def load(cls):
+    def load(cls, name="Mix"):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY) as key:
-                text, kind = winreg.QueryValueEx(key, "Mix")
+                text, kind = winreg.QueryValueEx(key, name)
                 if kind == winreg.REG_SZ:
                     game, chat, ambient = map(int, text.split(","))
                     return cls(game, chat, ambient)
@@ -31,16 +31,23 @@ class Mix:
             pass
         return cls()
 
-    def save(self):
+    def save(self, name="Mix"):
         with winreg.CreateKeyEx(
             winreg.HKEY_CURRENT_USER, KEY, 0, winreg.KEY_SET_VALUE
         ) as key:
             winreg.SetValueEx(
-                key, "Mix", 0, winreg.REG_SZ, f"{self.game},{self.chat},{self.ambient}"
+                key, name, 0, winreg.REG_SZ, f"{self.game},{self.chat},{self.ambient}"
             )
 
     def updated(self, field, value):
         return replace(self, **{field: value})
+
+
+PROFILES = {
+    "Music and surroundings": Mix(),
+    "In-person conversation": Mix(game=-12, chat=-12, ambient=0),
+    "Voice chat": Mix(game=-6, chat=0, ambient=-3),
+}
 
 
 class Level:

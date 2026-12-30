@@ -204,7 +204,7 @@ def activate(
                 break
         if mode == 2:
             report(
-                f"Ambient active at {gain} dB"
+                "Ambient active"
                 if ready.is_set() and confirmed_gain == gain
                 else "Mode 02 detected; gain unconfirmed"
             )

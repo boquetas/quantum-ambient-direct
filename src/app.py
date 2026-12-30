@@ -16,7 +16,7 @@ import win32gui as gui
 from pycaw.pycaw import AudioUtilities
 
 import device
-from mixer import MEDIA, ROOM, Mix, Playback
+from mixer import MEDIA, PROFILES, ROOM, Mix, Playback
 
 TITLE = "Quantum Ambient Direct"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -159,17 +159,35 @@ class Tray:
             lock = wc.MF_GRAYED if self.busy or not self.commands.empty() else 0
             add(1, "Activate ambient", lock)
             add(2, "Turn off ambient", lock)
+            gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
+            add(0, "Listening profile", wc.MF_GRAYED)
             options = {}
+            current = self.mix
+            for action, (title, preset) in enumerate(PROFILES.items(), start=10):
+                options[action] = preset
+                add(action, title, lock | (wc.MF_CHECKED if current == preset else 0))
+            advanced = gui.CreatePopupMenu()
+            custom = current not in PROFILES.values()
+            saved = Mix.load("CustomMix")
+            if not custom and saved not in PROFILES.values():
+                options[20] = saved
+                gui.AppendMenu(advanced, wc.MF_STRING, 20, "Restore custom mix")
+            gui.AppendMenu(
+                menu,
+                wc.MF_POPUP | lock | (wc.MF_CHECKED if custom else 0),
+                advanced,
+                "Advanced mix" + (" (custom)" if custom else ""),
+            )
             for field, title, values in [
                 ("game", "Game audio", MEDIA),
                 ("chat", "Chat audio", MEDIA),
                 ("ambient", "Ambient gain", ROOM),
             ]:
                 sub = gui.CreatePopupMenu()
-                value = getattr(self.mix, field)
+                value = getattr(current, field)
                 for offset in values:
                     action = 100 + len(options)
-                    options[action] = self.mix.updated(field, offset)
+                    options[action] = current.updated(field, offset)
                     flag = wc.MF_CHECKED if offset == value else 0
                     label = f"{offset} dB"
                     if offset == 0 and field != "ambient":
@@ -177,8 +195,9 @@ class Tray:
                     if offset == -1 and field == "ambient":
                         label += " (default)"
                     gui.AppendMenu(sub, wc.MF_STRING | flag, action, label)
-                gui.AppendMenu(menu, wc.MF_POPUP | lock, sub, f"{title}    {value} dB")
-            add(8, "Reset mix to defaults", lock)
+                gui.AppendMenu(advanced, wc.MF_POPUP, sub, f"{title}    {value} dB")
+            gui.AppendMenu(advanced, wc.MF_STRING, 8, "Reset mix to defaults")
+            gui.AppendMenu(menu, wc.MF_SEPARATOR, 0, "")
             add(3, "Watch TalkThru button", wc.MF_CHECKED if self.auto.is_set() else 0)
             if FROZEN:
                 add(
@@ -202,6 +221,8 @@ class Tray:
             if choice == 8 or choice in options:
                 mix = Mix() if choice == 8 else options[choice]
                 try:
+                    if custom and mix in PROFILES.values():
+                        current.save("CustomMix")
                     mix.save()
                     self.commands.put_nowait(mix)
                 except OSError:
@@ -347,7 +368,9 @@ class Tray:
                         command = self.commands.get_nowait()
                     except Empty:
                         command = None
-                    if command == 5:
+                    if isinstance(command, Mix):
+                        self.mix = command
+                    elif command == 5:
                         message(self.status)
                     self.stop.wait(2)
         finally:
@@ -370,7 +393,11 @@ Mute Game and Chat or lower both to 20% or less. Keep Bluetooth low.
 
 Click the headset icon in the notification area to activate ambient mode or enable button monitoring. The button can briefly lower and restore media. Never raise volume to compensate.
 
-Game and Chat reduce Windows playback independently. Ambient gain changes room sound. Set 0 dB on Game or Chat to keep its original level. Phone playback is independent.
+Choose a listening profile before activating or while listening. Pause media before switching profiles.
+Music and surroundings keeps PC volume unchanged.
+In-person conversation lowers both PC outputs to hear the room.
+Voice chat keeps Chat clear by lowering Game and room sound.
+Advanced mix lets you fine-tune each level. Phone volume stays under your control.
 
 Pause before switching off or exiting. Temporary Windows reductions are restored unless you changed the level yourself. Exit leaves the headset mode unchanged."""
 

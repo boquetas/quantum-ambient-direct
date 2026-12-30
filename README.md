@@ -8,7 +8,7 @@
 
 ## Before you download
 
-| Component | Supported configuration for v0.2.0 |
+| Component | Supported configuration for v0.3.0 |
 | --- | --- |
 | PC | Windows 11 x64. Keep the PC awake and signed in. |
 | Headset | JBL Quantum 910 Wireless, powered on and linked to its original 2.4 GHz USB dongle |
@@ -24,14 +24,28 @@ The executable includes Python. It does **not** include JBL software. The main Q
 1. Download **QuantumAmbientDirect.exe** from Releases and put it somewhere permanent. The build is unsigned. [Verify the checksum](docs/BUILD.md#verify-a-download) before running it. If your system blocks it, review the source or build locally.
 2. Pause playback. Raise the microphone boom, disable sidetone and start with ANC and TalkThru off. In the Windows volume mixer, mute or lower **both JBL Game and JBL Chat** to 20% or less. Start at 15%. Keep phone volume low too.
 3. Launch the executable. Dismiss the tips, then look for the headphone icon near the clock, including inside the hidden icons menu. Click it and select **Read-only check**.
-4. Select **Activate ambient**. Wait for the status at the top of the menu. Start quiet playback. Listen to someone speaking at a normal distance.
+4. Choose a listening profile, then select **Activate ambient**. Wait for the status at the top of the menu. Start quiet playback. Listen to someone speaking at a normal distance.
 5. Pause playback before selecting **Turn off ambient**. If the device stops responding, use its physical controls and verify the mode before resuming.
 
 **Do not turn up the volume to compensate for a temporary dip.** Leaving stock TalkThru can restore the full media level suddenly. This app checks Windows levels at activation only. It cannot check phone volume or predict sound pressure at your ears. No limiter is disabled. Optional playback reductions temporarily change the Windows volume of each selected JBL output.
 
-## Choose your mix
+## Choose a listening profile
 
-Click the tray icon. The three menus work independently. Defaults preserve the media levels used in v0.1.0.
+Click the headphone icon near the clock and pick one profile. A check mark shows the saved choice. The headset button uses the same profile when monitoring is on.
+
+| Profile | When to use it | Game / Chat / ambient (dB) |
+| --- | --- | --- |
+| **Music and surroundings** (default) | Keep media at its usual volume while hearing the room. | 0 / 0 / −1 |
+| **In-person conversation** | Hear someone nearby by lowering both PC outputs and letting in more room sound. | −12 / −12 / 0 |
+| **Voice chat** | Keep teammates at their usual volume while softening game audio and room noise. Route voice to JBL Chat and the game to JBL Game. | −6 / 0 / −3 |
+
+These are starting points. **In-person conversation** lets in background sounds too. There is no speech isolation. All profiles leave phone volume under your control, so lower it on the phone if it masks a conversation.
+
+**Pause playback before switching profiles.** Switching can bring PC audio back up to its original level. While ambient mode is off, choosing a profile only saves it for next time. During an app-controlled session the change applies immediately.
+
+### Advanced mix
+
+Open **Advanced mix** for individual controls. Existing settings carry over on upgrade. A combination outside the three profiles appears as **Advanced mix (custom)**. After switching from a custom mix to a profile, use **Advanced mix → Restore custom mix** to return to the last custom combination.
 
 | Menu | Choices | Default | What changes |
 | --- | --- | --- | --- |
@@ -41,7 +55,7 @@ Click the tray icon. The three menus work independently. Defaults preserve the m
 
 For example, try Game at −6 dB, Chat at 0 dB and ambient at −1 dB to make room sounds easier to hear while keeping calls at their original level. If a fan is distracting, try ambient at −3 dB. A 0 dB offset means no reduction, not silence. Phone playback level is still controlled on the phone.
 
-Selections are saved for your Windows account and take effect during an app-controlled ambient session. Changes made while idle apply on the next activation. **Reset mix to defaults** restores 0 / 0 / −1. Allow a few seconds for the headset to confirm an ambient change. If a gain remains unconfirmed, pause media, return to Off and activate again.
+**Advanced mix → Reset mix to defaults** restores 0 / 0 / −1. Allow a few seconds for the headset to confirm an ambient change. If a gain remains unconfirmed, pause media, return to Off and activate again.
 
 The app measures each Windows output level when ambient starts. Switching from −6 to −9 dB takes another 3 dB off that output. It does not stack a second 9 dB reduction. Pause before leaving ambient or quitting. On normal exit, Off or ANC, the app ramps managed levels back to their starting values. A manual volume change detected during use releases that output until the next session. Muted outputs above the starting limit are skipped. The mute switches are never changed.
 
@@ -91,6 +105,6 @@ The app uses headset control requests and Windows Core Audio volume controls. Mu
 
 ## Privacy, support and licensing
 
-The app has no account, analytics, update client or audio capture. It passes the selected HID path and serial to the installed SDK locally. It saves three mix numbers in HKCU\Software\Boquetas\QuantumAmbientDirect and optionally a sign-in command. It does not persist identifiers or raw SDK logs. JBL software has its own behavior and privacy terms. [Report an issue](https://github.com/boquetas/quantum-ambient-direct/issues) with the model, versions, input route and tray status. Please omit serial numbers, personal paths and raw captures.
+The app has no account, analytics, update client or audio capture. It passes the selected HID path and serial to the installed SDK locally. It saves the current mix and, when applicable, the last custom mix in HKCU\Software\Boquetas\QuantumAmbientDirect and optionally a sign-in command. It does not persist identifiers or raw SDK logs. JBL software has its own behavior and privacy terms. [Report an issue](https://github.com/boquetas/quantum-ambient-direct/issues) with the model, versions, input route and tray status. Please omit serial numbers, personal paths and raw captures.
 
 Anyone can use, inspect, modify and share this project under the [MIT license](LICENSE). Compatibility is limited to the hardware above. Thanks to [sidmax7/QuantumEngine](https://github.com/sidmax7/QuantumEngine) for the public HID research. This is an independent Python implementation. JBL, Harman and Airoha are not affiliated with this project. Their software and trademarks remain their own.
